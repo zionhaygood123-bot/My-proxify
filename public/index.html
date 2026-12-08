@@ -49,6 +49,39 @@
   .frames{position:relative;flex:1}
   .frames iframe{position:absolute;inset:0;width:100%;height:100%;border:1px solid #3a3f5c;border-radius:14px;background:#fff;display:none}
   .frames iframe.on{display:block}
+
+  /* ---- music player ---- */
+  #v-listen{padding:0}
+  #v-listen.on{display:flex}
+  .music{display:flex;flex-direction:column;gap:14px;height:100%;min-height:0}
+  .now{display:flex;align-items:center;gap:16px;padding:16px;border-radius:16px;background:rgba(20,25,45,.8);border:1px solid #3a3f5c}
+  .art{width:84px;height:84px;border-radius:12px;flex:0 0 84px;display:flex;align-items:center;justify-content:center;font-size:34px;
+    background:linear-gradient(135deg,#1d2b4f,#3a2b5c);background-size:cover;background-position:center;border:1px solid #3a3f5c}
+  .np-title{font-weight:700;font-size:18px;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .np-artist{color:#9aa;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .controls{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:rgba(20,25,45,.6);border:1px solid #3a3f5c}
+  .controls button{background:none;border:0;color:#ddd;font-size:20px;cursor:pointer;padding:8px 10px;border-radius:10px}
+  .controls button:hover{background:rgba(255,255,255,.08)}
+  .controls button.main{background:#ffb52e;color:#222;font-size:18px;width:46px;height:46px;border-radius:50%;padding:0}
+  #mp-seek{flex:1;accent-color:#ffb52e}
+  .controls .t{color:#9aa;font-size:12px;min-width:38px;text-align:center;font-variant-numeric:tabular-nums}
+  #mp-vol{width:90px;accent-color:#ffb52e}
+  .lib{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:16px;background:rgba(20,25,45,.5);border:1px solid #3a3f5c;overflow:hidden}
+  .lib-head{display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid #3a3f5c}
+  .lib-head h2{margin:0;font-size:16px;font-weight:700;flex:1}
+  .lib-head input{width:180px;padding:8px 12px;border-radius:20px;border:1px solid #3a3f5c;background:#0b1226;color:#fff;outline:none;font-size:13px}
+  .lib-head input:focus{border-color:#ffb52e}
+  #mp-list{flex:1;overflow-y:auto;padding:8px}
+  .trk{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;cursor:pointer}
+  .trk:hover{background:rgba(255,255,255,.06)}
+  .trk.on{background:rgba(255,170,40,.16)}
+  .trk .n{width:22px;color:#889;font-size:13px;text-align:right;flex:0 0 22px}
+  .trk.on .n{color:#ffb52e}
+  .trk .tt{flex:1;min-width:0}
+  .trk .tt b{display:block;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .trk .tt span{display:block;font-size:12px;color:#9aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .trk .d{font-size:12px;color:#889;font-variant-numeric:tabular-nums}
+  .lib-empty{padding:24px;text-align:center;color:#889;font-size:14px;line-height:1.6}
 </style></head><body>
 <div class="snow" id="snow"></div>
 <div class="lights"></div>
@@ -80,7 +113,34 @@
       <div class="bar" style="max-width:none;width:100%"><input id="chatq" placeholder="Message the AI" maxlength="2000"><button id="chatgo">Send</button></div>
     </div>
   </div>
-  <div class="view" id="v-listen"><div class="grid" id="g-listen"></div></div>
+  <div class="view" id="v-listen">
+    <div class="music">
+      <div class="now">
+        <div class="art" id="mp-art">🎵</div>
+        <div style="min-width:0">
+          <div class="np-title" id="mp-title">Nothing playing</div>
+          <div class="np-artist" id="mp-artist">Pick a track from your library</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="mp-prev" title="Previous">⏮</button>
+        <button id="mp-play" class="main" title="Play">▶</button>
+        <button id="mp-next" title="Next">⏭</button>
+        <span class="t" id="mp-cur">0:00</span>
+        <input id="mp-seek" type="range" min="0" max="1000" value="0" title="Seek">
+        <span class="t" id="mp-dur">0:00</span>
+        <input id="mp-vol" type="range" min="0" max="100" value="80" title="Volume">
+      </div>
+      <div class="lib">
+        <div class="lib-head">
+          <h2>Your Library</h2>
+          <input id="mp-filter" placeholder="Filter tracks…">
+        </div>
+        <div id="mp-list"></div>
+      </div>
+    </div>
+    <audio id="mp-audio" preload="metadata"></audio>
+  </div>
   <div class="view" id="v-watch"><div class="grid" id="g-watch"></div></div>
   <div class="view" id="v-browse">
     <div class="bar" style="max-width:none;width:100%"><input id="brq" placeholder="Search or enter a URL"><button id="brgo">Go</button></div>
@@ -98,7 +158,6 @@
 const LINKS = {
   apps:   [['YouTube','https://www.youtube.com'],['Google','https://www.google.com'],['Wikipedia','https://www.wikipedia.org'],['Internet Archive','https://archive.org']],
   chat:   [['Discord','https://discord.com/app'],['Old Reddit','https://old.reddit.com']],
-  listen: [['YouTube Music','https://music.youtube.com'],['Archive Audio','https://archive.org/details/audio']],
   watch:  [['YouTube','https://www.youtube.com'],['Internet Archive Video','https://archive.org/details/movies']]
 };
 const GAMES = [['🐍 Snake','/games/snake'],['🔢 2048','/games/2048'],['⭕ Tic-Tac-Toe','/games/tictactoe'],['🎁 Gift Clicker','/games/clicker']];
@@ -189,6 +248,7 @@ $('brgo').onclick = () => go(brq.value);
 
 Object.keys(LINKS).forEach(k => {
   const g = $('g-' + k);
+  if (!g) return;
   if (!LINKS[k].length) { g.innerHTML = '<div class="empty">Nothing here yet. Add links in index.html.</div>'; return; }
   LINKS[k].forEach(l => {
     const d = document.createElement('div'); d.className = 'tile'; d.textContent = l[0];
@@ -228,6 +288,109 @@ async function sendChat(){
 }
 $('chatgo').onclick = sendChat;
 $('chatq').onkeydown = (e) => { if (e.key === 'Enter') sendChat(); };
+
+// ---- Music player ----
+let TRACKS = [];
+try {
+  const mod = await import('/tracks.js');
+  TRACKS = Array.isArray(mod.TRACKS) ? mod.TRACKS : [];
+} catch (e) {
+  console.warn('tracks.js not found or invalid:', e);
+}
+
+const audio = $('mp-audio');
+const listEl = $('mp-list');
+const playBtn = $('mp-play');
+let current = -1;
+
+function fmtTime(s){
+  if (!isFinite(s) || s < 0) return '0:00';
+  const m = Math.floor(s / 60), r = Math.floor(s % 60);
+  return m + ':' + String(r).padStart(2, '0');
+}
+function setArt(t){
+  const el = $('mp-art');
+  if (t && t.art) {
+    el.textContent = '';
+    el.style.backgroundImage = 'url("' + String(t.art).replace(/"/g, '%22') + '")';
+  } else {
+    el.style.backgroundImage = '';
+    el.textContent = '🎵';
+  }
+}
+function renderList(){
+  const f = $('mp-filter').value.trim().toLowerCase();
+  listEl.innerHTML = '';
+  if (!TRACKS.length) {
+    listEl.innerHTML = '<div class="lib-empty">No tracks yet.<br>Add audio files to <b>public/music/</b> and list them in <b>public/tracks.js</b>.</div>';
+    return;
+  }
+  TRACKS.forEach((t, i) => {
+    if (f && !(((t.title || '') + ' ' + (t.artist || '')).toLowerCase().includes(f))) return;
+    const row = document.createElement('div');
+    row.className = 'trk' + (i === current ? ' on' : '');
+    row.innerHTML = '<div class="n"></div><div class="tt"><b></b><span></span></div><div class="d"></div>';
+    row.querySelector('.n').textContent = i + 1;
+    row.querySelector('b').textContent = t.title || 'Untitled';
+    row.querySelector('span').textContent = t.artist || '';
+    row.querySelector('.d').textContent = t.duration ? fmtTime(t.duration) : '';
+    row.onclick = () => playTrack(i);
+    listEl.appendChild(row);
+  });
+}
+function playTrack(i){
+  if (!TRACKS.length || i < 0) return;
+  current = ((i % TRACKS.length) + TRACKS.length) % TRACKS.length;
+  const t = TRACKS[current];
+  audio.src = t.src;
+  audio.play().catch(() => {});
+  $('mp-title').textContent = t.title || 'Untitled';
+  $('mp-artist').textContent = t.artist || '';
+  setArt(t);
+  renderList();
+  if ('mediaSession' in navigator) {
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: t.title || 'Untitled',
+        artist: t.artist || '',
+        album: t.album || '',
+        artwork: t.art ? [{ src: t.art, sizes: '512x512' }] : []
+      });
+    } catch {}
+  }
+}
+function togglePlay(){
+  if (!TRACKS.length) return;
+  if (current < 0) { playTrack(0); return; }
+  if (audio.paused) audio.play().catch(() => {});
+  else audio.pause();
+}
+playBtn.onclick = togglePlay;
+$('mp-next').onclick = () => playTrack(current < 0 ? 0 : current + 1);
+$('mp-prev').onclick = () => playTrack(current < 0 ? 0 : current - 1);
+audio.onplay = () => { playBtn.textContent = '⏸'; };
+audio.onpause = () => { playBtn.textContent = '▶'; };
+audio.onended = () => playTrack(current + 1);
+audio.ontimeupdate = () => {
+  $('mp-cur').textContent = fmtTime(audio.currentTime);
+  if (audio.duration) $('mp-seek').value = String(Math.round((audio.currentTime / audio.duration) * 1000));
+};
+audio.onloadedmetadata = () => { $('mp-dur').textContent = fmtTime(audio.duration); };
+$('mp-seek').oninput = () => {
+  if (audio.duration) audio.currentTime = (Number($('mp-seek').value) / 1000) * audio.duration;
+};
+$('mp-vol').oninput = () => { audio.volume = Number($('mp-vol').value) / 100; };
+$('mp-filter').oninput = renderList;
+audio.volume = 0.8;
+renderList();
+if ('mediaSession' in navigator) {
+  try {
+    navigator.mediaSession.setActionHandler('previoustrack', () => $('mp-prev').click());
+    navigator.mediaSession.setActionHandler('nexttrack', () => $('mp-next').click());
+    navigator.mediaSession.setActionHandler('play', togglePlay);
+    navigator.mediaSession.setActionHandler('pause', togglePlay);
+  } catch {}
+}
 
 setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
 const s = $('snow');
