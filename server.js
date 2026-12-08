@@ -1,172 +1,36 @@
-<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Z-prox</title>
-<style>
-  *{box-sizing:border-box}
-  body{margin:0;height:100vh;overflow:hidden;font-family:system-ui,sans-serif;color:#eee;
-    background:radial-gradient(ellipse at 50% 0%,#1d2b4f 0%,#0b1226 55%,#05070f 100%)}
-  .snow{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
-  .flake{position:absolute;top:-10px;color:#fff;opacity:.8;animation:fall linear infinite}
-  @keyframes fall{to{transform:translateY(110vh) translateX(40px)}}
-  .lights{position:fixed;bottom:0;left:0;right:0;height:10px;z-index:3;
-    background:repeating-linear-gradient(90deg,#e33 0 20px,#fb3 20px 40px,#3c5 40px 60px,#4af 60px 80px);
-    animation:blink 1.6s infinite alternate;opacity:.9}
-  @keyframes blink{from{opacity:.4}to{opacity:1}}
-  #clock{position:fixed;top:14px;left:18px;font-size:14px;font-weight:600;z-index:2}
-  nav{position:fixed;left:18px;top:60px;bottom:30px;width:190px;z-index:2;padding:12px;border-radius:18px;
-    background:rgba(20,25,45,.75);border:1px solid #3a3f5c;backdrop-filter:blur(8px);display:flex;flex-direction:column;gap:4px}
-  nav button{display:flex;gap:10px;align-items:center;background:none;border:0;color:#ddd;font-size:15px;
-    padding:11px 12px;border-radius:10px;cursor:pointer;text-align:left}
-  nav button:hover{background:rgba(255,255,255,.08)}
-  nav button.on{background:rgba(255,170,40,.2);color:#ffb52e;font-weight:700}
-  nav .logo{font-weight:800;font-size:18px;padding:6px 12px 12px;border-bottom:1px solid #3a3f5c;margin-bottom:6px}
-  main{position:fixed;left:230px;right:18px;top:18px;bottom:30px;z-index:1}
-  .view{display:none;height:100%}.view.on{display:block}
-  #v-home{text-align:center;padding-top:14vh}
-  .tree{font-size:80px;filter:drop-shadow(0 0 18px #3c5)}
-  h1{font-size:64px;letter-spacing:8px;margin:10px 0 4px;font-weight:300}
-  h1 b{color:#ffb52e;font-weight:300}
-  .sub{color:#9aa;letter-spacing:3px;margin-bottom:30px}
-  .bar{display:flex;gap:8px;max-width:560px;margin:0 auto}
-  .bar input{flex:1;padding:14px 18px;border-radius:30px;border:1px solid #3a3f5c;background:rgba(20,25,45,.85);color:#fff;font-size:16px;outline:none}
-  .bar input:focus{border-color:#ffb52e}
-  .bar button{padding:0 22px;border-radius:30px;border:0;background:#ffb52e;color:#222;font-weight:700;cursor:pointer}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;padding:50px 20px 20px}
-  .grid h2{grid-column:1/-1;margin:0 0 4px;font-weight:600}
-  .tile{padding:22px 14px;border-radius:14px;background:rgba(20,25,45,.8);border:1px solid #3a3f5c;cursor:pointer;text-align:center;font-weight:600}
-  .tile:hover{border-color:#ffb52e;transform:translateY(-2px)}
-  .empty{grid-column:1/-1;color:#889}
-  #v-browse{display:none;flex-direction:column;gap:10px}
-  #v-browse.on{display:flex}
-  .frames{position:relative;flex:1}
-  .frames iframe{position:absolute;inset:0;width:100%;height:100%;border:1px solid #3a3f5c;border-radius:14px;background:#fff;display:none}
-  .frames iframe.on{display:block}
-</style></head><body>
-<div class="snow" id="snow"></div>
-<div class="lights"></div>
-<div id="clock"></div>
-<nav>
-  <div class="logo">🎄 Z-prox</div>
-  <button data-v="home" class="on">🏠 Home</button>
-  <button data-v="play">🎮 Play</button>
-  <button data-v="apps">🧩 Apps</button>
-  <button data-v="chat">💬 Chat</button>
-  <button data-v="ai">🤖 AI</button>
-  <button data-v="listen">🎧 Listen</button>
-  <button data-v="watch">🎬 Watch</button>
-  <button data-v="browse">🌐 Browse</button>
-</nav>
-<main>
-  <div class="view on" id="v-home">
-    <div class="tree">🎄</div>
-    <h1>z<b>-prox</b></h1>
-    <div class="sub">merry christmas</div>
-    <div class="bar"><input id="homeq" placeholder="Search or enter a URL"><button id="homego">Go</button></div>
-  </div>
-  <div class="view" id="v-play"><div class="grid" id="g-play"></div></div>
-  <div class="view" id="v-apps"><div class="grid" id="g-apps"></div></div>
-  <div class="view" id="v-chat"><div class="grid" id="g-chat"></div></div>
-  <div class="view" id="v-ai"><div class="grid" id="g-ai"></div></div>
-  <div class="view" id="v-listen"><div class="grid" id="g-listen"></div></div>
-  <div class="view" id="v-watch"><div class="grid" id="g-watch"></div></div>
-  <div class="view" id="v-browse">
-    <div class="bar" style="max-width:none;width:100%"><input id="brq" placeholder="Search or enter a URL"><button id="brgo">Go</button></div>
-    <div class="frames">
-      <iframe id="sj-frame" class="on" allow="fullscreen; autoplay; encrypted-media; clipboard-write"></iframe>
-      <iframe id="gframe"></iframe>
-    </div>
-  </div>
-</main>
+// Z-prox v2: Christmas dashboard + Scramjet (service-worker proxy). Requires Node 22+.
+import http from "node:http";
+import express from "express";
+import { bootstrap } from "@mercuryworkshop/proxy-bootstrap";
+import { GAME_PAGES } from "./games.js";
 
-<!-- Defines initBootstrap(); generated by the server -->
-<script src="/bootstrap-init.js"></script>
-<script type="module">
-// ---- Edit these to change the tiles in each tab: ['Name','https://site.com'] ----
-const LINKS = {
-  apps:   [['YouTube','https://www.youtube.com'],['Google','https://www.google.com'],['Wikipedia','https://www.wikipedia.org'],['Internet Archive','https://archive.org']],
-  chat:   [['Discord','https://discord.com/app'],['Old Reddit','https://old.reddit.com']],
-  ai:     [],
-  listen: [['YouTube Music','https://music.youtube.com'],['Archive Audio','https://archive.org/details/audio']],
-  watch:  [['YouTube','https://www.youtube.com'],['Internet Archive Video','https://archive.org/details/movies']]
-};
-const GAMES = [['🐍 Snake','/games/snake'],['🔢 2048','/games/2048'],['⭕ Tic-Tac-Toe','/games/tictactoe'],['🎁 Gift Clicker','/games/clicker']];
+const PORT = process.env.PORT || 3000;
 
-const $ = (id) => document.getElementById(id);
-const sjEl = $('sj-frame'), gEl = $('gframe'), brq = $('brq');
+// Downloads Scramjet + controller + transport from npm on startup,
+// and returns two handlers (the server must be able to reach registry.npmjs.org).
+const { routeRequest, routeUpgrade } = await bootstrap();
 
-// ---- Scramjet ----
-let frame = null;
-let controller = null;
-try {
-  controller = await initBootstrap();
-  frame = controller.createFrame(sjEl, {
-    plugins: [
-      new $scramjetUtils.HttpCachePlugin(),
-      new $scramjetUtils.UrlWatcherPlugin((url) => { brq.value = url; }),
-      new $scramjetUtils.CatchEscapedLinksPlugin(
-        (url) => new URL('/?goto=' + encodeURIComponent(url.href), location.origin)
-      )
-    ]
-  });
-} catch (e) {
-  console.error('Scramjet failed to start', e);
-}
+const app = express();
 
-function show(v){
-  document.querySelectorAll('.view').forEach(e => e.classList.remove('on'));
-  $('v-' + v).classList.add('on');
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-}
-function openUrl(u){
-  show('browse');
-  if (!frame) { alert('The proxy engine did not start. Check the browser console.'); return; }
-  gEl.classList.remove('on'); sjEl.classList.add('on');
-  brq.value = u;
-  frame.go(u);
-}
-function openGame(path){
-  show('browse');
-  sjEl.classList.remove('on'); gEl.classList.add('on');
-  gEl.src = path; brq.value = '';
-}
-function go(q){
-  q = q.trim(); if (!q) return;
-  let u;
-  if (/^https?:\/\//i.test(q)) u = q;
-  else if (q.indexOf(' ') < 0 && q.indexOf('.') > 0) u = 'https://' + q;
-  else u = 'https://duckduckgo.com/?q=' + encodeURIComponent(q);
-  openUrl(u);
-}
-
-document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
-$('homego').onclick = () => go($('homeq').value);
-$('brgo').onclick = () => go(brq.value);
-['homeq','brq'].forEach(id => $(id).onkeydown = function(e){ if (e.key === 'Enter') go(this.value); });
-
-Object.keys(LINKS).forEach(k => {
-  const g = $('g-' + k);
-  if (!LINKS[k].length) { g.innerHTML = '<div class="empty">Nothing here yet. Add links in index.html.</div>'; return; }
-  LINKS[k].forEach(l => {
-    const d = document.createElement('div'); d.className = 'tile'; d.textContent = l[0];
-    d.onclick = () => openUrl(l[1]); g.appendChild(d);
-  });
-});
-GAMES.forEach(l => {
-  const d = document.createElement('div'); d.className = 'tile'; d.textContent = l[0];
-  d.onclick = () => openGame(l[1]); $('g-play').appendChild(d);
+// 1) Scramjet's own files (/sw.js, /bootstrap-init.js, /scram/*, /wisp/ ...)
+app.use((req, res, next) => {
+  if (routeRequest(req, res)) return;
+  next();
 });
 
-setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
-const s = $('snow');
-for (let i = 0; i < 45; i++) {
-  const f = document.createElement('div'); f.className = 'flake'; f.textContent = '❄';
-  f.style.left = Math.random() * 100 + 'vw'; f.style.fontSize = (8 + Math.random() * 14) + 'px';
-  f.style.animationDuration = (8 + Math.random() * 12) + 's'; f.style.animationDelay = (-Math.random() * 15) + 's';
-  s.appendChild(f);
-}
+// 2) Built-in games, served from your own site
+app.get("/games/:name", (req, res) => {
+  const page = GAME_PAGES[req.params.name];
+  if (!page) return res.status(404).send("No such game");
+  res.type("html").send(page);
+});
 
-// Links that escape the proxied frame land here as /?goto=<url>
-const goto = new URLSearchParams(location.search).get('goto');
-if (goto) openUrl(goto);
-</script>
-</body></html>
+// 3) Your dashboard
+app.use(express.static("public"));
+
+const server = http.createServer(app);
+
+// WebSocket upgrades on /wisp/ carry all proxied traffic
+server.on("upgrade", routeUpgrade);
+
+server.listen(PORT, () => console.log("Z-prox running on port " + PORT));
