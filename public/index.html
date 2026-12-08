@@ -38,6 +38,14 @@
   .empty{grid-column:1/-1;color:#889}
   #v-browse{display:none;flex-direction:column;gap:10px}
   #v-browse.on{display:flex}
+  #v-ai{padding:0}
+  .chat{display:flex;flex-direction:column;height:100%;gap:10px;max-width:820px;margin:0 auto}
+  #chatlog{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:10px 4px}
+  .msg{max-width:80%;padding:11px 15px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word;line-height:1.45;font-size:15px}
+  .msg.user{align-self:flex-end;background:#ffb52e;color:#222}
+  .msg.model{align-self:flex-start;background:rgba(20,25,45,.85);border:1px solid #3a3f5c}
+  .msg.err{align-self:flex-start;background:rgba(200,50,50,.25);border:1px solid #a33}
+  .chat .hint{color:#889;text-align:center;margin-top:12vh}
   .frames{position:relative;flex:1}
   .frames iframe{position:absolute;inset:0;width:100%;height:100%;border:1px solid #3a3f5c;border-radius:14px;background:#fff;display:none}
   .frames iframe.on{display:block}
@@ -66,7 +74,12 @@
   <div class="view" id="v-play"><div class="grid" id="g-play"></div></div>
   <div class="view" id="v-apps"><div class="grid" id="g-apps"></div></div>
   <div class="view" id="v-chat"><div class="grid" id="g-chat"></div></div>
-  <div class="view" id="v-ai"><div class="grid" id="g-ai"></div></div>
+  <div class="view" id="v-ai">
+    <div class="chat">
+      <div id="chatlog"><div class="hint" id="chathint">🤖 Ask me anything</div></div>
+      <div class="bar" style="max-width:none;width:100%"><input id="chatq" placeholder="Message the AI" maxlength="2000"><button id="chatgo">Send</button></div>
+    </div>
+  </div>
   <div class="view" id="v-listen"><div class="grid" id="g-listen"></div></div>
   <div class="view" id="v-watch"><div class="grid" id="g-watch"></div></div>
   <div class="view" id="v-browse">
@@ -85,7 +98,6 @@
 const LINKS = {
   apps:   [['YouTube','https://www.youtube.com'],['Google','https://www.google.com'],['Wikipedia','https://www.wikipedia.org'],['Internet Archive','https://archive.org']],
   chat:   [['Discord','https://discord.com/app'],['Old Reddit','https://old.reddit.com']],
-  ai:     [],
   listen: [['YouTube Music','https://music.youtube.com'],['Archive Audio','https://archive.org/details/audio']],
   watch:  [['YouTube','https://www.youtube.com'],['Internet Archive Video','https://archive.org/details/movies']]
 };
@@ -99,6 +111,7 @@ let frame = null;
 let controller = null;
 try {
   controller = await initBootstrap();
+  await navigator.serviceWorker.ready;
   frame = controller.createFrame(sjEl, {
     plugins: [
       new $scramjetUtils.HttpCachePlugin(),
@@ -112,29 +125,60 @@ try {
   console.error('Scramjet failed to start', e);
 }
 
+// ---- Search engine: DDG's server-rendered endpoint (reliable through the proxy) ----
+const SEARCH = 'https://html.duckduckgo.com/html/?q=%s';
+const searchUrl = (q) => SEARCH.replace('%s', encodeURIComponent(q));
+
+function normalizeTarget(u){
+  try {
+    const x = new URL(u);
+    const h = x.hostname.replace(/^www\./, '');
+    if (h === 'duckduckgo.com' || h === 'html.duckduckgo.com' || h === 'lite.duckduckgo.com') {
+      if (x.pathname === '/l/') {                 // unwrap DDG's result redirector
+        const t = x.searchParams.get('uddg');
+        if (t) return t;
+      }
+      const q = x.searchParams.get('q');
+      if (q && (x.pathname === '/' || x.pathname === '/html/' || x.pathname === '/lite/')) {
+        return searchUrl(q);                      // force the reliable endpoint
+      }
+    }
+  } catch {}
+  return u;
+}
+
+function stopFrame(el){
+  const s = el.getAttribute('src');
+  if (s && s !== 'about:blank') el.src = 'about:blank';
+}
+
 function show(v){
   document.querySelectorAll('.view').forEach(e => e.classList.remove('on'));
   $('v-' + v).classList.add('on');
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v !== 'browse') { stopFrame(sjEl); stopFrame(gEl); }
 }
 function openUrl(u){
+  u = normalizeTarget(u);
   show('browse');
   if (!frame) { alert('The proxy engine did not start. Check the browser console.'); return; }
+  stopFrame(gEl);
   gEl.classList.remove('on'); sjEl.classList.add('on');
   brq.value = u;
   frame.go(u);
 }
 function openGame(path){
   show('browse');
+  stopFrame(sjEl);
   sjEl.classList.remove('on'); gEl.classList.add('on');
   gEl.src = path; brq.value = '';
 }
 function go(q){
-  q = q.trim(); if (!q) return;
+  q = (q || '').trim(); if (!q) return;
   let u;
   if (/^https?:\/\//i.test(q)) u = q;
-  else if (q.indexOf(' ') < 0 && q.indexOf('.') > 0) u = 'https://' + q;
-  else u = 'https://duckduckgo.com/?q=' + encodeURIComponent(q);
+  else if (!q.includes(' ') && q.includes('.')) u = 'https://' + q;
+  else u = searchUrl(q);
   openUrl(u);
 }
 
@@ -155,6 +199,35 @@ GAMES.forEach(l => {
   const d = document.createElement('div'); d.className = 'tile'; d.textContent = l[0];
   d.onclick = () => openGame(l[1]); $('g-play').appendChild(d);
 });
+
+// ---- AI chat (talks to /api/chat on your server) ----
+const history = [];
+let busy = false;
+function addMsg(cls, text){
+  const hint = $('chathint'); if (hint) hint.remove();
+  const d = document.createElement('div'); d.className = 'msg ' + cls; d.textContent = text;
+  $('chatlog').appendChild(d); $('chatlog').scrollTop = $('chatlog').scrollHeight;
+  return d;
+}
+async function sendChat(){
+  const q = $('chatq').value.trim();
+  if (!q || busy) return;
+  busy = true; $('chatq').value = '';
+  addMsg('user', q); history.push({ role: 'user', text: q });
+  const wait = addMsg('model', '...');
+  try {
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: history }) });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || ('Request failed (' + r.status + ')'));
+    wait.textContent = data.text; history.push({ role: 'model', text: data.text });
+  } catch (e) {
+    wait.className = 'msg err'; wait.textContent = e.message;
+    history.pop();
+  }
+  busy = false; $('chatlog').scrollTop = $('chatlog').scrollHeight;
+}
+$('chatgo').onclick = sendChat;
+$('chatq').onkeydown = (e) => { if (e.key === 'Enter') sendChat(); };
 
 setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString(); }, 1000);
 const s = $('snow');
